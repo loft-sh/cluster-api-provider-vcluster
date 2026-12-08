@@ -1,8 +1,6 @@
 module github.com/loft-sh/cluster-api-provider-vcluster
 
-go 1.24.0
-
-toolchain go1.24.2
+go 1.26.12
 
 require (
 	github.com/golangci/golangci-lint v1.56.2
