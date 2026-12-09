@@ -10,7 +10,7 @@ WORKDIR /workspace
 RUN apt-get update && apt-get install -y curl
 
 # Install Helm 3
-RUN curl -s https://get.helm.sh/helm-v3.17.3-${TARGETOS}-${TARGETARCH}.tar.gz > helm3.tar.gz \
+RUN curl -s https://get.helm.sh/helm-v3.22.2-${TARGETOS}-${TARGETARCH}.tar.gz > helm3.tar.gz \
  && tar -zxvf helm3.tar.gz ${TARGETOS}-${TARGETARCH}/helm \
  && chmod +x ${TARGETOS}-${TARGETARCH}/helm \
  && mv ${TARGETOS}-${TARGETARCH}/helm $PWD/helm \
