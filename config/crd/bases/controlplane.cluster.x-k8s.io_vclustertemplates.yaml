@@ -1,0 +1,141 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.16.5
+  name: vclustertemplates.controlplane.cluster.x-k8s.io
+spec:
+  group: controlplane.cluster.x-k8s.io
+  names:
+    categories:
+    - cluster-api
+    kind: VClusterTemplate
+    listKind: VClusterTemplateList
+    plural: vclustertemplates
+    singular: vclustertemplate
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          VClusterTemplate is the Schema for the vclustertemplates API. It is referenced by a
+          ClusterClass to stamp out a VCluster for every Cluster that uses the class.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: VClusterTemplateSpec defines the desired state of VClusterTemplate.
+            properties:
+              template:
+                description: Template is the template Cluster API creates the control
+                  plane VCluster from.
+                properties:
+                  metadata:
+                    description: Metadata holds labels and annotations that are copied
+                      to the created VCluster.
+                    minProperties: 1
+                    properties:
+                      annotations:
+                        additionalProperties:
+                          type: string
+                        description: |-
+                          annotations is an unstructured key value map stored with a resource that may be
+                          set by external tools to store and retrieve arbitrary metadata. They are not
+                          queryable and should be preserved when modifying objects.
+                          More info: http://kubernetes.io/docs/user-guide/annotations
+                        type: object
+                      labels:
+                        additionalProperties:
+                          type: string
+                        description: |-
+                          labels is a map of string keys and values that can be used to organize and categorize
+                          (scope and select) objects. May match selectors of replication controllers
+                          and services.
+                          More info: http://kubernetes.io/docs/user-guide/labels
+                        type: object
+                    type: object
+                  spec:
+                    description: Spec is the specification of the created VCluster.
+                    properties:
+                      controlPlaneEndpoint:
+                        description: ControlPlaneEndpoint represents the endpoint
+                          used to communicate with the control plane.
+                        minProperties: 1
+                        properties:
+                          host:
+                            description: host is the hostname on which the API server
+                              is serving.
+                            maxLength: 512
+                            minLength: 1
+                            type: string
+                          port:
+                            description: port is the port on which the API server
+                              is serving.
+                            format: int32
+                            maximum: 65535
+                            minimum: 1
+                            type: integer
+                        type: object
+                      helmRelease:
+                        description: |-
+                          The helm release configuration for the virtual cluster. This is optional, but
+                          when filled, specified chart will be deployed.
+                        properties:
+                          chart:
+                            description: infos about what chart to deploy
+                            properties:
+                              name:
+                                description: the name of the helm chart
+                                type: string
+                              repo:
+                                description: the repo of the helm chart
+                                type: string
+                              version:
+                                description: the version of the helm chart to use
+                                type: string
+                            type: object
+                          values:
+                            description: the values for the given chart
+                            type: string
+                          valuesObject:
+                            description: the values for the given chart
+                            type: object
+                            x-kubernetes-preserve-unknown-fields: true
+                        type: object
+                      version:
+                        description: |-
+                          Version is the Kubernetes version the virtual cluster control plane is expected to run.
+                          It is set by Cluster API for clusters with a managed topology (ClusterClass), where it
+                          mirrors Cluster.spec.topology.version. The provider does not translate it into Helm
+                          values on its own, use a ClusterClass patch to feed it into helmRelease.valuesObject.
+                        type: string
+                    type: object
+                type: object
+            required:
+            - template
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources: {}

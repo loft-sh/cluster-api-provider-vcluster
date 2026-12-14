@@ -169,7 +169,7 @@ func RemoveFinalizer(ctx context.Context, client client.Client, obj client.Objec
 	return nil
 }
 
-func EnsureFinalizer(ctx context.Context, client client.Client, obj client.Object, finalizer string) error {
+func EnsureFinalizer(ctx context.Context, kubeClient client.Client, obj client.Object, finalizer string) error {
 	found := false
 	for _, f := range obj.GetFinalizers() {
 		if f == finalizer {
@@ -178,11 +178,18 @@ func EnsureFinalizer(ctx context.Context, client client.Client, obj client.Objec
 		}
 	}
 	if !found {
+		// Patch only the finalizers instead of updating the whole object. An update would also
+		// write back the spec the way this controller serializes it, which drops empty fields
+		// that another field manager (the Cluster API topology controller) owns and re-applies.
+		original, ok := obj.DeepCopyObject().(client.Object)
+		if !ok {
+			return fmt.Errorf("unexpected object type %T", obj)
+		}
 		newFinalizers := []string{}
 		newFinalizers = append(newFinalizers, obj.GetFinalizers()...)
 		newFinalizers = append(newFinalizers, finalizer)
 		obj.SetFinalizers(newFinalizers)
-		return client.Update(ctx, obj)
+		return kubeClient.Patch(ctx, obj, client.MergeFrom(original))
 	}
 	return nil
 }
