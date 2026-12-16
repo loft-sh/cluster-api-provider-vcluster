@@ -94,7 +94,7 @@ func (r *GenericReconciler) Reconcile(ctx context.Context, req ctrl.Request) (_ 
 			return ctrl.Result{}, RemoveFinalizer(ctx, r.Client, vCluster, CleanupFinalizer)
 		}
 
-		err = deleteHelmChart(ctx, r.HelmClient, r.HelmSecrets, req.Namespace, req.Name, r.Log)
+		err = deleteHelmChart(ctx, r.Client, r.HelmClient, r.HelmSecrets, req.Namespace, req.Name, r.Log)
 		if err != nil {
 			return ctrl.Result{}, err
 		}
@@ -236,7 +236,7 @@ func (r *GenericReconciler) reconcilePhase(vCluster GenericVCluster) {
 	}
 }
 
-func (r *GenericReconciler) redeployIfNeeded(_ context.Context, vCluster GenericVCluster) error {
+func (r *GenericReconciler) redeployIfNeeded(ctx context.Context, vCluster GenericVCluster) error {
 	if vCluster.GetGeneration() == vCluster.GetStatus().ObservedGeneration &&
 		conditions.IsTrue(vCluster, infrastructurev1alpha1.HelmChartDeployedCondition) {
 		return nil
@@ -308,20 +308,29 @@ func (r *GenericReconciler) redeployIfNeeded(_ context.Context, vCluster Generic
 		chartPath = fmt.Sprintf("./%s-latest.tgz", chartName)
 	}
 
-	_, err := os.Stat(chartPath)
+	err := ensureHelmUser(ctx, r.Client, vCluster.GetNamespace())
+	if err != nil {
+		return err
+	}
+
+	// the helm user has no cluster-wide permissions
+	setValues := map[string]string{"rbac.clusterRole.enabled": "false"}
+	_, err = os.Stat(chartPath)
 	if err != nil {
 		// we have to upgrade / install the chart
 		err = r.HelmClient.Upgrade(vCluster.GetName(), vCluster.GetNamespace(), helm.UpgradeOptions{
-			Chart:   chartName,
-			Repo:    chartRepo,
-			Version: chartVersion,
-			Values:  values,
+			Chart:     chartName,
+			Repo:      chartRepo,
+			Version:   chartVersion,
+			Values:    values,
+			SetValues: setValues,
 		})
 	} else {
 		// we have to upgrade / install the chart
 		err = r.HelmClient.Upgrade(vCluster.GetName(), vCluster.GetNamespace(), helm.UpgradeOptions{
-			Path:   chartPath,
-			Values: values,
+			Path:      chartPath,
+			Values:    values,
+			SetValues: setValues,
 		})
 	}
 	if err != nil {

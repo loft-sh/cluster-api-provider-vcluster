@@ -12,6 +12,7 @@ import (
 	"github.com/onsi/gomega"
 	"gopkg.in/yaml.v2"
 	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -63,6 +64,8 @@ var _ = ginkgo.Describe("Vcluster Controller test", func() {
 
 			err = corev1.AddToScheme(scheme)
 			gomega.Expect(err).NotTo(gomega.HaveOccurred())
+			err = rbacv1.AddToScheme(scheme)
+			gomega.Expect(err).NotTo(gomega.HaveOccurred())
 
 			ctx = context.Background()
 			hemlClient = &MockHelmClient{}
@@ -103,8 +106,9 @@ var _ = ginkgo.Describe("Vcluster Controller test", func() {
 			}, metav1.CreateOptions{})
 			gomega.Expect(err).NotTo(gomega.HaveOccurred())
 
+			kubeClient := fakeclient.NewClientBuilder().WithScheme(scheme).WithObjects(vCluster, secret).WithStatusSubresource(vCluster).Build()
 			reconciler = &controllers.GenericReconciler{
-				Client:     fakeclient.NewClientBuilder().WithScheme(scheme).WithObjects(vCluster, secret).WithStatusSubresource(vCluster).Build(),
+				Client:     kubeClient,
 				HelmClient: hemlClient,
 				Scheme:     scheme,
 				ClientConfigGetter: &fakeConfigGetter{
@@ -124,6 +128,14 @@ var _ = ginkgo.Describe("Vcluster Controller test", func() {
 			result, err := reconciler.Reconcile(ctx, req)
 			gomega.Expect(err).NotTo(gomega.HaveOccurred())
 			gomega.Expect(result.RequeueAfter).Should(gomega.Equal(time.Second * 5))
+
+			for name, clusterRole := range map[string]string{"capv-helm-admin": "admin", "capv-helm-extra": "capv-helm-extra"} {
+				roleBinding := &rbacv1.RoleBinding{}
+				err = kubeClient.Get(ctx, types.NamespacedName{Namespace: "default", Name: name}, roleBinding)
+				gomega.Expect(err).NotTo(gomega.HaveOccurred())
+				gomega.Expect(roleBinding.RoleRef.Name).To(gomega.Equal(clusterRole))
+				gomega.Expect(roleBinding.Subjects).To(gomega.ConsistOf(rbacv1.Subject{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: "capv-helm:default"}))
+			}
 		})
 
 		ginkgo.It("reconcile successfully on k3s", func() {
