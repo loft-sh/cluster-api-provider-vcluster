@@ -16,6 +16,11 @@ import (
 
 var CommandPath = "./helm"
 
+// User returns the user helm impersonates for releases in the given namespace
+func User(namespace string) string {
+	return "capv-helm:" + namespace
+}
+
 // UpgradeOptions holds all the options for upgrading / installing a chart
 type UpgradeOptions struct {
 	Chart string
@@ -115,7 +120,7 @@ func (c *client) Rollback(name, namespace string, revision string) error {
 	if revision != "" {
 		args = append(args, revision)
 	}
-	args = append(args, "--namespace", namespace, "--kubeconfig", kubeConfig)
+	args = append(args, "--namespace", namespace, "--kubeconfig", kubeConfig, "--kube-as-user", User(namespace))
 	return c.exec(args)
 }
 
@@ -157,7 +162,7 @@ func (c *client) run(name, namespace string, options UpgradeOptions, command str
 		}
 	}
 
-	args = append(args, "--kubeconfig", kubeConfig, "--namespace", namespace)
+	args = append(args, "--kubeconfig", kubeConfig, "--namespace", namespace, "--kube-as-user", User(namespace))
 	args = append(args, extraArgs...)
 	if options.CreateNamespace {
 		args = append(args, "--create-namespace")
@@ -240,7 +245,7 @@ func (c *client) Delete(name, namespace string) error {
 	}
 	defer os.Remove(kubeConfig)
 
-	args := []string{"delete", name, "--namespace", namespace, "--kubeconfig", kubeConfig}
+	args := []string{"delete", name, "--namespace", namespace, "--kubeconfig", kubeConfig, "--kube-as-user", User(namespace)}
 	return c.exec(args)
 }
 
@@ -251,7 +256,7 @@ func (c *client) Exists(name, namespace string) (bool, error) {
 	}
 	defer os.Remove(kubeConfig)
 
-	args := []string{"status", name, "--namespace", namespace, "--kubeconfig", kubeConfig}
+	args := []string{"status", name, "--namespace", namespace, "--kubeconfig", kubeConfig, "--kube-as-user", User(namespace)}
 	output, err := exec.Command(c.helmPath, args...).CombinedOutput()
 	if err != nil {
 		if strings.Contains(string(output), "release: not found") {

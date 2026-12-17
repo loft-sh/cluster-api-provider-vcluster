@@ -1,0 +1,25 @@
+# Rules of the vcluster chart's Role that the built-in admin role may lack.
+# Bound by the provider to the helm user in each VCluster namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: helm-extra
+rules:
+- apiGroups: [""]
+  resources: ["pods/status", "pods/ephemeralcontainers", "pods/resize"]
+  verbs: ["patch", "update"]
+- apiGroups: [""]
+  resources: ["endpoints"]
+  verbs: ["create", "delete", "patch", "update", "get", "list", "watch"]
+- apiGroups: ["", "events.k8s.io"]
+  resources: ["events"]
+  verbs: ["create", "get", "list", "watch"]
+- apiGroups: ["discovery.k8s.io"]
+  resources: ["endpointslices"]
+  verbs: ["create", "delete", "patch", "update", "get", "list", "watch"]
+- apiGroups: ["coordination.k8s.io"]
+  resources: ["leases"]
+  verbs: ["create", "delete", "patch", "update", "get", "list", "watch"]
+- apiGroups: ["snapshot.storage.k8s.io"]
+  resources: ["volumesnapshots"]
+  verbs: ["create", "delete", "patch", "update", "get", "list"]

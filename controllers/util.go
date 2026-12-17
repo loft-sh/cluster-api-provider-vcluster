@@ -12,7 +12,9 @@ import (
 	"github.com/loft-sh/cluster-api-provider-vcluster/pkg/util/conditions"
 	"github.com/loft-sh/cluster-api-provider-vcluster/pkg/util/patch"
 	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/wait"
@@ -22,6 +24,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/clientcmd/api"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
 const (
@@ -77,7 +80,24 @@ func NewHTTPClientGetter() HTTPClientGetter {
 	return &httpClientGetter{}
 }
 
-func deleteHelmChart(ctx context.Context, helmClient helm.Client, helmSecrets *helm.Secrets, namespace, name string, log logr.Logger) error {
+// ensureHelmUser binds the helm user of the namespace to the roles the vcluster chart needs in that namespace
+func ensureHelmUser(ctx context.Context, c client.Client, namespace string) error {
+	for name, clusterRole := range map[string]string{"capv-helm-admin": "admin", "capv-helm-extra": "capv-helm-extra"} {
+		roleBinding := &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}}
+		_, err := controllerutil.CreateOrUpdate(ctx, c, roleBinding, func() error {
+			roleBinding.RoleRef = rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: clusterRole}
+			roleBinding.Subjects = []rbacv1.Subject{{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: helm.User(namespace)}}
+			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("ensure role binding %s/%s: %w", namespace, name, err)
+		}
+	}
+
+	return nil
+}
+
+func deleteHelmChart(ctx context.Context, kubeClient client.Client, helmClient helm.Client, helmSecrets *helm.Secrets, namespace, name string, log logr.Logger) error {
 	release, err := helmSecrets.Get(ctx, name, namespace)
 	if err != nil {
 		if !kerrors.IsNotFound(err) {
@@ -95,6 +115,10 @@ func deleteHelmChart(ctx context.Context, helmClient helm.Client, helmSecrets *h
 		"namespace", namespace,
 		"name", name,
 	)
+	err = ensureHelmUser(ctx, kubeClient, namespace)
+	if err != nil {
+		return err
+	}
 	return helmClient.Delete(name, namespace)
 }
 

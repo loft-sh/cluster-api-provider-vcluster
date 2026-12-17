@@ -6,3 +6,4 @@ resources:
 # subjects if changing service account names.
 - service_account.yaml
 - provider_role_binding.yaml
+- helm_extra_role.yaml
