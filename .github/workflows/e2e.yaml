@@ -37,7 +37,7 @@ jobs:
           cache: false
 
       - name: Run Unit Tests
-        run: go test ./test/controllerstest
+        run: go test ./controllers/... ./test/controllerstest
 
   e2e:
     runs-on: ubuntu-latest
@@ -92,6 +92,8 @@ jobs:
           kubectl cluster-info --context kind-kind
 
       - name: Init
+        env:
+          CLUSTER_TOPOLOGY: "true"
         run: |
           clusterctl init
           echo "=== config get-contexts ==="
@@ -135,6 +137,20 @@ jobs:
           kubectl -n demo-nginx rollout status deployment/nginx-deployment --timeout=100s
           vcluster disconnect
       
+      - name: Create VCluster from ClusterClass
+        run: |
+          kubectl create namespace vcluster-topology
+          clusterctl generate yaml --from templates/clusterclass-vcluster.yaml | kubectl apply -n vcluster-topology -f -
+          clusterctl generate cluster vcluster-topology -n vcluster-topology --kubernetes-version v1.33.4 --from templates/cluster-template-topology.yaml | kubectl apply -f -
+
+      - name: Validate ClusterClass Resource Ready
+        run: |
+          kubectl wait --for=create vcluster.controlplane.cluster.x-k8s.io -n vcluster-topology vcluster-topology --timeout=60s
+          kubectl wait --for=condition=ready vcluster.controlplane.cluster.x-k8s.io -n vcluster-topology vcluster-topology --timeout=300s
+          kubectl wait --for=jsonpath='{.status.version}'=v1.33.4 vcluster.controlplane.cluster.x-k8s.io -n vcluster-topology vcluster-topology --timeout=120s
+          kubectl wait --for=condition=ready vcluster.infrastructure.cluster.x-k8s.io -n vcluster-topology vcluster-topology --timeout=120s
+          kubectl wait --for=jsonpath='{.status.phase}'=Provisioned cluster -n vcluster-topology vcluster-topology --timeout=120s
+
       - name: Print logs if e2e tests fail
         if: ${{ failure() }}
         run: |

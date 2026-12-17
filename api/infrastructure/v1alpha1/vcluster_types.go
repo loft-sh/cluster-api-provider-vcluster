@@ -32,6 +32,13 @@ type VClusterSpec struct {
 	// +optional
 	ControlPlaneEndpoint *clusterv1.APIEndpoint `json:"controlPlaneEndpoint"`
 
+	// Version is the Kubernetes version the virtual cluster control plane is expected to run.
+	// It is set by Cluster API for clusters with a managed topology (ClusterClass), where it
+	// mirrors Cluster.spec.topology.version. The provider does not translate it into Helm
+	// values on its own, use a ClusterClass patch to feed it into helmRelease.valuesObject.
+	// +optional
+	Version string `json:"version,omitempty"`
+
 	// The helm release configuration for the virtual cluster. This is optional, but
 	// when filled, specified chart will be deployed.
 	// +optional
@@ -73,6 +80,11 @@ type VClusterStatus struct {
 	// ObservedGeneration is the latest generation observed by the controller.
 	// +optional
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+
+	// Version is the Kubernetes version the virtual cluster API server reports. Cluster API
+	// compares it with spec.version to find out if a control plane upgrade has completed.
+	// +optional
+	Version string `json:"version,omitempty"`
 
 	// ExternalManagedControlPlane is required by Cluster API to indicate that the control plane
 	// is externally managed.

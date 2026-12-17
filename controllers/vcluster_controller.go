@@ -124,6 +124,23 @@ func (r *GenericReconciler) Reconcile(ctx context.Context, req ctrl.Request) (_ 
 			// This controller should normally take no action during reconciliation until it sees the OwnerReference.
 			return ctrl.Result{}, nil
 		}
+
+		// A ClusterClass stamps out one object for the infrastructure and another one for the
+		// control plane. If both of them are VClusters, only the control plane one deploys the
+		// virtual cluster, the infrastructure one just follows it.
+		cluster, err := r.getOwnerCluster(ctx, vCluster)
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("get owner cluster: %w", err)
+		}
+		if cluster != nil {
+			delegated, err := r.isControlPlaneDelegated(cluster, vCluster)
+			if err != nil {
+				return ctrl.Result{}, err
+			}
+			if delegated {
+				return r.reconcileDelegated(ctx, cluster, vCluster)
+			}
+		}
 	}
 
 	// ensure finalizer
@@ -193,6 +210,9 @@ func (r *GenericReconciler) Reconcile(ctx context.Context, req ctrl.Request) (_ 
 		r.Log.V(1).Info("readiness check failed", "err", err)
 		return ctrl.Result{RequeueAfter: time.Second * 5}, nil
 	}
+
+	// report the kubernetes version, Cluster API needs it to track upgrades of managed topologies
+	r.reconcileVersion(vCluster, restConfig)
 
 	return ctrl.Result{RequeueAfter: time.Minute}, nil
 }

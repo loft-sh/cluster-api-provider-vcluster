@@ -98,6 +98,13 @@ spec:
                     type: object
                     x-kubernetes-preserve-unknown-fields: true
                 type: object
+              version:
+                description: |-
+                  Version is the Kubernetes version the virtual cluster control plane is expected to run.
+                  It is set by Cluster API for clusters with a managed topology (ClusterClass), where it
+                  mirrors Cluster.spec.topology.version. The provider does not translate it into Helm
+                  values on its own, use a ClusterClass patch to feed it into helmRelease.valuesObject.
+                type: string
             type: object
           status:
             description: VClusterStatus defines the observed state of VCluster
@@ -186,6 +193,11 @@ spec:
                 description: |-
                   Reason describes the reason in machine readable form why the cluster is in the current
                   phase
+                type: string
+              version:
+                description: |-
+                  Version is the Kubernetes version the virtual cluster API server reports. Cluster API
+                  compares it with spec.version to find out if a control plane upgrade has completed.
                 type: string
             type: object
         type: object

@@ -1,0 +1,63 @@
+apiVersion: cluster.x-k8s.io/v1beta2
+kind: ClusterClass
+metadata:
+  name: vcluster
+spec:
+  infrastructure:
+    templateRef:
+      apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1
+      kind: VClusterTemplate
+      name: vcluster
+    naming:
+      template: "{{ .cluster.name }}"
+  controlPlane:
+    templateRef:
+      apiVersion: controlplane.cluster.x-k8s.io/v1alpha1
+      kind: VClusterTemplate
+      name: vcluster
+    # the control plane VCluster is named like the Cluster, so that the Helm release
+    # and "vcluster connect" use the cluster name as well
+    naming:
+      template: "{{ .cluster.name }}"
+  patches:
+  # feeds Cluster.spec.topology.version into the Helm values of the virtual cluster
+  - name: kubernetes-version
+    definitions:
+    - selector:
+        apiVersion: controlplane.cluster.x-k8s.io/v1alpha1
+        kind: VClusterTemplate
+        matchResources:
+          controlPlane: true
+      jsonPatches:
+      - op: add
+        path: /spec/template/spec/helmRelease/valuesObject/controlPlane/distro/k8s/version
+        valueFrom:
+          variable: builtin.controlPlane.version
+---
+# The infrastructure VCluster does not deploy anything, it follows the control plane VCluster.
+apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1
+kind: VClusterTemplate
+metadata:
+  name: vcluster
+spec:
+  template:
+    spec: {}
+---
+apiVersion: controlplane.cluster.x-k8s.io/v1alpha1
+kind: VClusterTemplate
+metadata:
+  name: vcluster
+spec:
+  template:
+    spec:
+      helmRelease:
+        # values (the string) cannot be patched by a ClusterClass, use valuesObject
+        valuesObject:
+          controlPlane:
+            distro:
+              k8s:
+                enabled: true
+        chart:
+          name: ${CHART_NAME:=vcluster}
+          repo: ${CHART_REPO:=https://charts.loft.sh}
+          version: ${CHART_VERSION:=""}

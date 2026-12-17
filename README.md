@@ -130,6 +130,47 @@ spec:
     port: "443"
 ```
 
+# ClusterClass support
+
+The provider ships the template kinds that a [ClusterClass](https://cluster-api.sigs.k8s.io/tasks/experimental-features/cluster-class/) needs, so virtual clusters can be created from a managed topology:
+
+| Kind | API group | Used as |
+|---|---|---|
+| `VClusterTemplate` | `controlplane.cluster.x-k8s.io` | `ClusterClass.spec.controlPlane.templateRef` |
+| `VClusterTemplate` | `infrastructure.cluster.x-k8s.io` | `ClusterClass.spec.infrastructure.templateRef` |
+| `VNodeClusterTemplate` | `infrastructure.cluster.x-k8s.io` | `ClusterClass.spec.infrastructure.templateRef` (private nodes) |
+| `VNodeMachineTemplate` | `infrastructure.cluster.x-k8s.io` | worker machine deployment classes (private nodes) |
+
+The ClusterTopology feature gate of Cluster API has to be enabled in the management cluster:
+
+```shell
+export CLUSTER_TOPOLOGY=true
+clusterctl init --infrastructure vcluster
+```
+
+The `topology` flavor creates a Cluster that uses the `vcluster` ClusterClass from [templates/clusterclass-vcluster.yaml](./templates/clusterclass-vcluster.yaml). clusterctl installs the ClusterClass into the target namespace if it is not there yet.
+
+```shell
+export CLUSTER_NAME=vcluster
+export CLUSTER_NAMESPACE=vcluster
+kubectl create namespace ${CLUSTER_NAMESPACE}
+clusterctl generate cluster ${CLUSTER_NAME} \
+    --infrastructure vcluster \
+    --flavor topology \
+    --kubernetes-version v1.33.4 \
+    --target-namespace ${CLUSTER_NAMESPACE} | kubectl apply -f -
+
+kubectl wait --for=condition=ready vclusters.controlplane.cluster.x-k8s.io -n $CLUSTER_NAMESPACE $CLUSTER_NAME --timeout=300s
+```
+
+Things to know when you write your own ClusterClass:
+
+- **Kubernetes version.** Cluster API writes `Cluster.spec.topology.version` into `spec.version` of the control plane VCluster and waits until `status.version` reports the same version. The provider reads `status.version` from the API server of the virtual cluster, but it does not turn `spec.version` into Helm values. Use a patch with the `builtin.controlPlane.version` variable to set it in `helmRelease.valuesObject`, like the `vcluster` ClusterClass does. Without such a patch the virtual cluster keeps running the default version of the chart and the topology never finishes its upgrade. Changing `Cluster.spec.topology.version` afterwards upgrades the virtual cluster.
+- **Helm values.** Use `helmRelease.valuesObject` in the templates. `helmRelease.values` is a string that ClusterClass patches cannot modify.
+- **Infrastructure.** A ClusterClass always creates one object for the infrastructure and another one for the control plane. If both are VClusters, only the control plane VCluster deploys the virtual cluster. The infrastructure VCluster deploys nothing and mirrors the endpoint, readiness and version of the control plane VCluster.
+- **Naming.** Cluster API generates names with a random suffix unless the ClusterClass sets `naming.template`. The Helm release is named after the control plane VCluster, so `naming.template: "{{ .cluster.name }}"` keeps `vcluster connect ${CLUSTER_NAME}` working.
+- **Replicas.** The VCluster control plane has no `spec.replicas`, so leave `Cluster.spec.topology.controlPlane.replicas` unset and scale the control plane through the Helm values instead.
+
 # Development instructions
 
 Prerequisites:
