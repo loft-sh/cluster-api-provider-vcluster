@@ -12,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/utils/ptr"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	external "sigs.k8s.io/cluster-api/controllers/external"
 )
 
@@ -25,9 +26,9 @@ func (r *GenericReconciler) patchInfrastructureCluster(ctx context.Context, vClu
 	}
 
 	// get owner reference
-	ownerRef := metav1.GetControllerOf(vCluster)
+	ownerRef := clusterOwnerRef(vCluster)
 	if ownerRef == nil {
-		return fmt.Errorf("no controller owner reference found")
+		return fmt.Errorf("no cluster owner reference found")
 	}
 
 	// get the parent cluster
@@ -129,5 +130,18 @@ func (r *GenericReconciler) patchInfrastructureCluster(ctx context.Context, vClu
 		}
 	}
 
+	return nil
+}
+
+// clusterOwnerRef returns the owner reference of the Cluster API Cluster. Cluster API
+// only marks it as controller for clusters with a topology, so it can't be looked up
+// with metav1.GetControllerOf.
+func clusterOwnerRef(obj metav1.Object) *metav1.OwnerReference {
+	for _, ownerRef := range obj.GetOwnerReferences() {
+		gv, err := schema.ParseGroupVersion(ownerRef.APIVersion)
+		if err == nil && gv.Group == clusterv1.GroupVersion.Group && ownerRef.Kind == "Cluster" {
+			return &ownerRef
+		}
+	}
 	return nil
 }
