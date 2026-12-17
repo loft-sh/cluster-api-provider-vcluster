@@ -22,4 +22,4 @@ rules:
   verbs: ["create", "delete", "patch", "update", "get", "list", "watch"]
 - apiGroups: ["snapshot.storage.k8s.io"]
   resources: ["volumesnapshots"]
-  verbs: ["create", "delete", "patch", "update", "get", "list"]
+  verbs: ["create", "delete", "patch", "update", "get", "list", "watch"]
